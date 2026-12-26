@@ -196,8 +196,8 @@
         }
         $('#exp').onclick = async () => {
             const f = new File([JSON.stringify({ entries: data })], `gym-backup-${today()}.json`, { type: 'application/json' });
-            if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => { });
-            el('a', { href: URL.createObjectURL(f), download: f.name }).click()
+            if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { try { return await navigator.share({ files: [f] }) } catch (e) { if (e.name == 'AbortError') return } }
+            const a = el('a', { href: URL.createObjectURL(f), download: f.name }); document.body.append(a); a.click(); a.remove()
         };
         $('#imp').onchange = async e => {
             try {
