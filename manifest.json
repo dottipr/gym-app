@@ -2,5 +2,12 @@
     "name": "Gym log",
     "short_name": "Gym log",
     "start_url": "./",
-    "display": "standalone"
+    "display": "standalone",
+    "icons": [
+        {
+            "src": "icon.png",
+            "sizes": "180x180",
+            "type": "image/png"
+        }
+    ]
 }

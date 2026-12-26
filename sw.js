@@ -1,4 +1,4 @@
-const C = 'gymlog-v1', F = ['./', 'index.html', 'manifest.json'];
+const C = 'gymlog-v2', F = ['./', 'index.html', 'manifest.json', 'icon.png', 'header.gif'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F))));
 // serve from the phone first, refresh the copy in the background
 self.addEventListener('fetch', e => e.respondWith(caches.open(C).then(async c => {
