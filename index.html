@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Gym log</title>
+<link rel="manifest" href="manifest.json"><style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f4,#15191f);--card:light-dark(#fff,#212832);--ink:light-dark(#17202b,#eef1f4);--dim:light-dark(#5c6775,#9aa6b5);--hi:light-dark(#2448c8,#8fa6ff)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 12px calc(40px + env(safe-area-inset-bottom))}
+main,nav,footer{max-width:520px;margin:auto}
+nav{display:flex;gap:6px;position:sticky;top:env(safe-area-inset-top);background:var(--bg);padding:10px 0}
+button,input,label.b{font:inherit;color:inherit;border:0;border-radius:8px;background:var(--card);padding:10px;min-height:44px;box-sizing:border-box}
+nav button{flex:1}button[aria-pressed=true],.save{background:var(--hi);color:var(--bg)}
+details{background:var(--card);border-radius:12px;margin:8px 0;padding:0 14px}
+summary{padding:14px 0;list-style:none}summary b{font-size:1.1em}
+small{display:block;color:var(--dim)}
+input{background:var(--bg);width:100%;min-width:0}
+.row{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-bottom:8px}
+.faces{display:flex;gap:6px;margin-bottom:8px}.faces button{flex:1;background:var(--bg)}.faces [aria-pressed=true]{background:var(--hi)}
+.act{display:flex;gap:8px;margin:10px 0}.act button{background:var(--bg)}.act .save{flex:1;background:var(--hi)}
+.done summary b::after{content:" ✓";color:var(--hi)}
+li{margin:4px 0}ul{padding-left:18px;color:var(--dim)}
+footer{display:flex;gap:8px;margin-top:24px}
+</style></head><body><nav></nav><main></main>
+<footer><button id="exp">Export backup</button><label class="b">Import<input id="imp" type="file" accept=".json" hidden></label></footer>
+<script>
+const EX=[["Leg press", "1", ""], ["Hip thrust", "1", ""], ["Leg extension", "1", ""], ["Hip abduction", "1", ""], ["Lat pulldown", "2", ""], ["Seated cable row", "2", ""], ["Biceps curl", "2", "con barra"], ["Assisted pull up", "2", "kg di assistenza"], ["Abdominal crunch", "2", ""], ["Plank", "2", "secondi"], ["Romanian deadlift", "4", ""], ["Leg curl", "4", ""], ["Glute kickback", "4", ""], ["Reverse lunges", "4", "per gamba"], ["Squat", "4", ""], ["Bulgarian squat", "4", "per gamba"], ["Chest press", "5", ""], ["Pec fly", "5", ""], ["Shoulder press", "5", ""], ["Lateral raises", "5", "kg totali"], ["Cable face pull", "5", ""], ["Triceps pushdown", "5", ""], ["Roman chair extension", "Altro", ""]],KEY='gymlog',$=s=>document.querySelector(s);
+let data=[];try{data=JSON.parse(localStorage[KEY]||'[]')}catch(e){}
+let day=localStorage.gymday||'1';
+const today=()=>new Date().toLocaleDateString('sv');
+const store=()=>{try{localStorage[KEY]=JSON.stringify(data)}catch(e){alert('Could not save. Is storage full or private mode on?')}};
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+const fmt=(s,h)=>s.map(x=>h=='secondi'?`${x.n} × ${x.r} s`:`${x.n} × ${x.r} × ${x.w} kg`).join(' + ');
+const line=(x,h)=>`${x.date.slice(8)}.${x.date.slice(5,7)}  ${fmt(x.sets,h)} ${x.face} ${x.note}`;
+function card([name,,hint]){
+ const past=data.filter(x=>x.ex==name).sort((a,b)=>b.date.localeCompare(a.date)),last=past[0],time=hint=='secondi';
+ const d=el('details',{className:last?.date==today()?'done':''});
+ d.append(el('summary',{},el('b',{textContent:name}),el('small',{textContent:(last?line(last,hint):'No entries yet')+(hint?` (${hint})`:'')})));
+ const rows=el('div');let face='';
+ const add=(s={n:3,r:12,w:0})=>{const r=el('div',{className:'row'});
+  for(const [k,l] of [['n','sets'],['r',time?'seconds':'reps'],['w','kg']])
+   r.append(el('label',{},el('small',{textContent:l}),el('input',{name:k,value:s[k],inputMode:'decimal',onfocus:e=>e.target.select()})));
+  rows.append(r)};
+ (last?.sets||[time?{n:1,r:60,w:0}:undefined]).forEach(add);
+ const faces=el('div',{className:'faces'});
+ for(const f of ['🙂','🫤','🥵','⚠️'])faces.append(el('button',{textContent:f,ariaPressed:false,onclick(){face=face==f?'':f;[...faces.children].forEach(b=>b.ariaPressed=b.textContent==face)}}));
+ const note=el('input',{placeholder:'Comment, e.g. peso giusto'});
+ const save=el('button',{className:'save',textContent:'Save',onclick(){
+  const sets=[...rows.children].map(r=>Object.fromEntries([...r.querySelectorAll('input')].map(i=>[i.name,Number(i.value.replace(',','.'))])));
+  if(sets.some(s=>!(s.n>0&&s.r>0&&s.w>=0)))return alert('Check the numbers: sets and reps must be above 0.');
+  data.push({id:name+'-'+Date.now(),ex:name,date:today(),sets,face,note:note.value.trim()});store();draw()}});
+ d.append(rows,el('div',{className:'act'},el('button',{textContent:'+ different set',onclick:()=>add()}),el('button',{textContent:'− set row',onclick:()=>rows.children.length>1&&rows.lastChild.remove()})),faces,note,el('div',{className:'act'},save));
+ const ul=el('ul');past.forEach(x=>ul.append(el('li',{},line(x,hint)+' ',el('button',{textContent:'✕',ariaLabel:'Delete entry',onclick(){if(confirm('Delete this entry?')){data=data.filter(y=>y!=x);store();draw()}}}))));
+ d.append(ul);return d}
+function draw(){
+ $('nav').replaceChildren(...[...new Set(EX.map(e=>e[1]))].map(k=>el('button',{textContent:k>0?'Day '+k:k,ariaPressed:k==day,onclick(){day=localStorage.gymday=k;draw()}})));
+ $('main').replaceChildren(...EX.filter(e=>e[1]==day).map(card))}
+$('#exp').onclick=async()=>{const f=new File([JSON.stringify({entries:data})],`gym-backup-${today()}.json`,{type:'application/json'});
+ if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+ el('a',{href:URL.createObjectURL(f),download:f.name}).click()};
+$('#imp').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text()).entries,ids=new Set(data.map(x=>x.id)),add=n.filter(x=>!ids.has(x.id));
+ data.push(...add);store();draw();alert(add.length+' entries imported.')}catch(_){alert('That file is not a gym log backup.')}e.target.value=''};
+navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();draw();
+</script></body></html>
