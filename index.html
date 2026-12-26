@@ -133,13 +133,44 @@
             color: var(--hi)
         }
 
-        li {
-            margin: 4px 0
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: .85em;
+            margin: 6px 0 12px;
+            font-variant-numeric: tabular-nums
         }
 
-        ul {
-            padding-left: 18px;
-            color: var(--dim)
+        th,
+        td {
+            text-align: left;
+            vertical-align: top;
+            padding: 8px 8px 8px 0;
+            border-bottom: 1px solid light-dark(#dde2e8, #39424f)
+        }
+
+        th {
+            color: var(--dim);
+            font-weight: 500
+        }
+
+        td {
+            white-space: pre-line
+        }
+
+        td:first-child {
+            white-space: nowrap
+        }
+
+        td:last-child {
+            padding-right: 0;
+            text-align: right
+        }
+
+        td button {
+            min-height: 32px;
+            padding: 4px 8px;
+            background: var(--bg)
         }
 
         footer {
@@ -187,8 +218,20 @@
                 }
             });
             d.append(rows, el('div', { className: 'act' }, el('button', { textContent: '+ different set', onclick: () => add() }), el('button', { textContent: '− set row', onclick: () => rows.children.length > 1 && rows.lastChild.remove() })), faces, note, el('div', { className: 'act' }, save));
-            const ul = el('ul'); past.forEach(x => ul.append(el('li', {}, line(x, hint) + ' ', el('button', { textContent: '✕', ariaLabel: 'Delete entry', onclick() { if (confirm('Delete this entry?')) { data = data.filter(y => y != x); store(); draw() } } }))));
-            d.append(ul); return d
+            if (past.length) {
+                const time2 = time, cell = (t, v) => el(t, {}, v), head = el('tr');
+                for (const h of ['Date', 'Sets × ' + (time2 ? 'seconds' : 'reps'), ...(time2 ? [] : ['kg']), 'Comment', '']) head.append(cell('th', h));
+                const body = el('tbody');
+                past.forEach(x => {
+                    const tr = el('tr');
+                    tr.append(cell('td', `${x.date.slice(8)}.${x.date.slice(5, 7)}`), cell('td', x.sets.map(s => `${s.n} × ${s.r}`).join('\n')));
+                    if (!time2) tr.append(cell('td', x.sets.map(s => s.w).join('\n')));
+                    tr.append(cell('td', `${x.face} ${x.note}`.trim()), cell('td', el('button', { textContent: '✕', ariaLabel: 'Delete entry', onclick() { if (confirm('Delete this entry?')) { data = data.filter(y => y != x); store(); draw() } } })));
+                    body.append(tr)
+                });
+                d.append(el('table', {}, el('thead', {}, head), body))
+            }
+            return d
         }
         function draw() {
             $('nav').replaceChildren(...[...new Set(EX.map(e => e[1]))].map(k => el('button', { textContent: k > 0 ? 'Day ' + k : k, ariaPressed: k == day, onclick() { day = localStorage.gymday = k; draw() } })));
