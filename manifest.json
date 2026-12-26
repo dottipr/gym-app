@@ -1,1 +1,6 @@
-{"name":"Gym log","short_name":"Gym log","start_url":"./","display":"standalone"}
+{
+    "name": "Gym log",
+    "short_name": "Gym log",
+    "start_url": "./",
+    "display": "standalone"
+}
