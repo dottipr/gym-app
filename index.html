@@ -184,6 +184,24 @@
             gap: 8px;
             margin-top: 24px
         }
+
+        #status {
+            display: block;
+            text-align: center;
+            margin-top: 16px
+        }
+
+        dialog {
+            border: 0;
+            border-radius: 12px;
+            background: var(--card);
+            color: var(--ink);
+            width: min(90vw, 400px)
+        }
+
+        dialog input {
+            margin: 4px 0 10px
+        }
     </style>
 </head>
 
@@ -195,8 +213,17 @@
         <h2></h2>
     </header>
     <main></main>
-    <footer><button id="exp">Export backup</button><label class="b">Import<input id="imp" type="file" accept=".json"
-                hidden></label></footer>
+    <small id="status"></small>
+    <dialog id="dlg">
+        <h2>Automatic backup</h2>
+        <label>Private repository<input id="repo" placeholder="username/gym-data" autocapitalize="off"
+                autocorrect="off"></label>
+        <label>Access token<input id="token" type="password"></label>
+        <div class="act"><button id="off">Disconnect</button><button id="cancel">Cancel</button><button
+                id="connect">Connect</button></div>
+    </dialog>
+    <footer><button id="setup">Backup setup</button><button id="exp">Export backup</button><label class="b">Import<input
+                id="imp" type="file" accept=".json" hidden></label></footer>
     <script>
         const DAYS = { 1: 'Lower Body (Glute & Quad Focus)', 2: 'Upper Body (Back & Biceps Focus)', 4: 'Lower Body (Glute & Hamstring Focus)', 5: 'Upper Body (Chest, Shoulders & Triceps)' };
         // name, day, sets, reps, alternatives / options, timed
@@ -227,7 +254,8 @@
         let data = []; try { data = JSON.parse(localStorage[KEY] || '[]').map(clean) } catch (e) { }
         let day = DAYS[localStorage.gymday] ? localStorage.gymday : '1';
         const today = () => new Date().toLocaleDateString('sv');
-        const store = () => { try { localStorage[KEY] = JSON.stringify(data) } catch (e) { alert('Could not save. Is storage full or private mode on?') } };
+        let gone = []; try { gone = JSON.parse(localStorage.gymdel || '[]') } catch (e) { }
+        const store = () => { try { localStorage[KEY] = JSON.stringify(data); localStorage.gymdel = JSON.stringify(gone) } catch (e) { alert('Could not save. Is storage full or private mode on?') } };
         const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e };
         const date = x => `${x.date.slice(8)}.${x.date.slice(5, 7)}`;
         function card([name, , target, reps, alt, timed]) {
@@ -252,7 +280,7 @@
                 className: 'save', textContent: 'Save', onclick() {
                     const sets = [...rows.children].map(r => ({ w: 0, ...Object.fromEntries([...r.querySelectorAll('input')].map(i => [i.name, Number(i.value.replace(',', '.'))])) }));
                     if (sets.some(s => !(s.n > 0 && s.r > 0 && s.w >= 0))) return alert(`Check the numbers: sets and ${timed ? 'seconds' : 'reps'} must be above 0.`);
-                    data.push({ id: name + '-' + Date.now(), ex: name, date: today(), sets, face, note: note.value.trim() }); store(); draw()
+                    data.push({ id: name + '-' + Date.now(), ex: name, date: today(), sets, face, note: note.value.trim() }); store(); draw(); changed()
                 }
             });
             d.append(sum, rows, el('div', { className: 'act' }, el('button', { textContent: '+ different set', onclick: () => add() }), el('button', { textContent: '− set row', onclick: () => rows.children.length > 1 && rows.lastChild.remove() })), faces, note, el('div', { className: 'act' }, save));
@@ -262,7 +290,7 @@
                 past.forEach(x => {
                     const tr = el('tr', {}, el('td', {}, date(x)), el('td', {}, x.sets.map(s => `${s.n} × ${s.r}`).join('\n')));
                     if (!timed) tr.append(el('td', {}, x.sets.map(s => s.w).join('\n')));
-                    tr.append(el('td', {}, `${x.face} ${x.note}`.trim()), el('td', {}, el('button', { textContent: '✕', ariaLabel: 'Delete entry', onclick() { if (confirm('Delete this entry?')) { data = data.filter(y => y != x); store(); draw() } } })));
+                    tr.append(el('td', {}, `${x.face} ${x.note}`.trim()), el('td', {}, el('button', { textContent: '✕', ariaLabel: 'Delete entry', onclick() { if (confirm('Delete this entry?')) { data = data.filter(y => y != x); gone.push(x.id); store(); draw(); changed() } } })));
                     body.append(tr)
                 });
                 d.append(el('table', {}, el('thead', {}, head), body))
@@ -282,10 +310,67 @@
         $('#imp').onchange = async e => {
             try {
                 const n = JSON.parse(await e.target.files[0].text()).entries, ids = new Set(data.map(x => x.id)), add = n.filter(x => !ids.has(x.id)).map(clean);
-                data.push(...add); store(); draw(); alert(add.length + ' entries imported.')
+                data.push(...add); gone = gone.filter(i => !add.some(x => x.id == i)); store(); draw(); changed(); alert(add.length + ' entries imported.')
             } catch (_) { alert('That file is not a gym log backup.') } e.target.value = ''
         };
-        navigator.serviceWorker?.register('sw.js'); navigator.storage?.persist?.(); draw();
+        // automatic backup to a private GitHub repository
+        let cfg = null, busy = false, again = false; try { cfg = JSON.parse(localStorage.gymsync || 'null') } catch (e) { }
+        const status = t => $('#status').textContent = t;
+        function show(problem) {
+            if (!cfg) return status('Automatic backup is off.');
+            const t = localStorage.gymsynced, when = t ? new Date(+t).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' }) : 'never';
+            status(problem ? `${problem} Last backup: ${when}.` : localStorage.gymdirty ? `Waiting to back up. Last backup: ${when}.` : `Backed up ${when}.`)
+        }
+        const api = (path, opt = {}, c = cfg) => fetch('https://api.github.com/' + path, { ...opt, cache: 'no-store', headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' } });
+        const fail = r => { throw new Error(r.status == 401 ? 'Token expired or wrong: open Backup setup.' : r.status == 403 || r.status == 404 ? 'No access to the repository: check the token.' : 'Backup failed, will retry.') };
+        const toText = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), c => c.charCodeAt(0)));
+        const toB64 = t => btoa(Array.from(new TextEncoder().encode(t), b => String.fromCharCode(b)).join(''));
+        async function sync() {
+            if (!cfg) return show();
+            if (busy) { again = true; return }
+            busy = true; let problem = '';
+            try {
+                const url = `repos/${cfg.repo}/contents/log.json`;
+                let r = await api(url), sha, remote = { entries: [], deleted: [] };
+                if (r.ok) {
+                    const j = await r.json(); sha = j.sha;
+                    const b = j.content || (await (await api(`repos/${cfg.repo}/git/blobs/${sha}`)).json()).content;
+                    remote = JSON.parse(toText(b))
+                }
+                else if (r.status != 404) fail(r);
+                // merge phone and repository; deleted entries stay deleted
+                const had = data.length + gone.length;
+                gone = [...new Set([...gone, ...(remote.deleted || [])])];
+                const all = new Map([...remote.entries.map(clean), ...data].map(x => [x.id, x]));
+                gone.forEach(i => all.delete(i));
+                data = [...all.values()]; store();
+                if (data.length + gone.length != had) draw();
+                const body = JSON.stringify({ entries: data, deleted: gone }, null, 1);
+                if (!sha || body != JSON.stringify(remote, null, 1)) {
+                    r = await api(url, { method: 'PUT', body: JSON.stringify({ message: 'Update gym log', content: toB64(body), sha }) });
+                    if (!r.ok) fail(r)
+                }
+                if (!again) delete localStorage.gymdirty;
+                localStorage.gymsynced = Date.now();
+            } catch (e) { problem = e instanceof TypeError ? 'Waiting for connection.' : e.message }
+            busy = false; show(problem);
+            if (again) { again = false; sync() }
+        }
+        function changed() { localStorage.gymdirty = '1'; show(); sync() }
+        $('#setup').onclick = () => { $('#repo').value = cfg?.repo || ''; $('#token').value = cfg?.token || ''; $('#dlg').showModal() };
+        $('#cancel').onclick = () => $('#dlg').close();
+        $('#off').onclick = () => { cfg = null; delete localStorage.gymsync; $('#dlg').close(); show() };
+        $('#connect').onclick = async () => {
+            const c = { repo: $('#repo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''), token: $('#token').value.trim() };
+            try {
+                const r = await api('repos/' + c.repo, {}, c); if (!r.ok) fail(r);
+                if (!(await r.json()).private) return alert('That repository is public. Choose a private one.');
+                cfg = c; localStorage.gymsync = JSON.stringify(c); $('#dlg').close(); changed()
+            } catch (e) { alert(e instanceof TypeError ? 'No connection. Try again when online.' : e.message) }
+        };
+        addEventListener('online', sync);
+        document.addEventListener('visibilitychange', () => document.visibilityState == 'visible' && sync());
+        navigator.serviceWorker?.register('sw.js'); navigator.storage?.persist?.(); draw(); show(); sync();
     </script>
 </body>
 
