@@ -26,11 +26,17 @@
             padding: env(safe-area-inset-top) 12px calc(40px + env(safe-area-inset-bottom))
         }
 
+        header,
         main,
         nav,
         footer {
             max-width: 520px;
             margin: auto
+        }
+
+        h2 {
+            font-size: 1.05em;
+            margin: 4px 0
         }
 
         nav {
@@ -59,8 +65,7 @@
             flex: 1
         }
 
-        button[aria-pressed=true],
-        .save {
+        button[aria-pressed=true] {
             background: var(--hi);
             color: var(--bg)
         }
@@ -93,16 +98,21 @@
         }
 
         .row {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1.4fr;
+            display: flex;
             gap: 8px;
             margin-bottom: 8px
         }
 
-        .faces {
+        .row label {
+            flex: 1;
+            min-width: 0
+        }
+
+        .faces,
+        .act {
             display: flex;
-            gap: 6px;
-            margin-bottom: 8px
+            gap: 8px;
+            margin: 10px 0
         }
 
         .faces button {
@@ -114,19 +124,14 @@
             background: var(--hi)
         }
 
-        .act {
-            display: flex;
-            gap: 8px;
-            margin: 10px 0
-        }
-
         .act button {
             background: var(--bg)
         }
 
         .act .save {
             flex: 1;
-            background: var(--hi)
+            background: var(--hi);
+            color: var(--bg)
         }
 
         .done summary b::after {
@@ -186,50 +191,78 @@
     <img src="header.gif" alt="" width="220" height="220"
         style="display:block;width:100%;max-width:220px;height:auto;margin:10px auto 0;border-radius:12px">
     <nav></nav>
+    <header>
+        <h2></h2>
+    </header>
     <main></main>
     <footer><button id="exp">Export backup</button><label class="b">Import<input id="imp" type="file" accept=".json"
                 hidden></label></footer>
     <script>
-        const EX = [["Leg press", "1", ""], ["Hip thrust", "1", ""], ["Leg extension", "1", ""], ["Hip abduction", "1", ""], ["Lat pulldown", "2", ""], ["Seated cable row", "2", ""], ["Biceps curl", "2", "con barra"], ["Assisted pull up", "2", "kg di assistenza"], ["Abdominal crunch", "2", ""], ["Plank", "2", "secondi"], ["Romanian deadlift", "4", ""], ["Leg curl", "4", ""], ["Glute kickback", "4", ""], ["Reverse lunges", "4", "per gamba"], ["Squat", "4", ""], ["Bulgarian squat", "4", "per gamba"], ["Chest press", "5", ""], ["Pec fly", "5", ""], ["Shoulder press", "5", ""], ["Lateral raises", "5", "kg totali"], ["Cable face pull", "5", ""], ["Triceps pushdown", "5", ""], ["Roman chair extension", "Altro", ""]], KEY = 'gymlog', $ = s => document.querySelector(s);
-        let data = []; try { data = JSON.parse(localStorage[KEY] || '[]') } catch (e) { }
-        let day = localStorage.gymday || '1';
+        const DAYS = { 1: 'Lower Body (Glute & Quad Focus)', 2: 'Upper Body (Back & Biceps Focus)', 4: 'Lower Body (Glute & Hamstring Focus)', 5: 'Upper Body (Chest, Shoulders & Triceps)' };
+        // name, day, sets, reps, alternatives / options, timed
+        const EX = [
+            ['Leg Press', 1, 4, '10–12'],
+            ['Hip Thrusts', 1, 4, '10–15', 'Smith machine'],
+            ['Leg Extension', 1, 3, '12–15'],
+            ['Hip Abductor', 1, 4, '15'],
+            ['Lat Pulldown', 2, 3, '10–12'],
+            ['Seated Cable Row', 2, 3, '10–12'],
+            ['Bicep Curls', 2, 3, '12–15', 'Machine or free weights'],
+            ['Assisted Pull-Ups', 2, 3, '10'],
+            ['Plank', 2, null, null, 'Abdominal Crunch', true],
+            ['RDLs (Romanian Deadlifts)', 4, 4, '10–12', 'Smith machine'],
+            ['Leg Curl', 4, 3, '12–15'],
+            ['Glute Kickbacks', 4, 4, '12–15 (each)', 'Cable or machine'],
+            ['Squats', 4, 3, '10 (each)', 'Reverse Lunges or Bulgarian Squat; Smith machine'],
+            ['Chest Press', 5, 3, '10–12'],
+            ['Shoulder Press', 5, 3, '10–12'],
+            ['Lateral Raises', 5, 3, '15', 'Cable or free weights'],
+            ['Face Pulls', 5, 3, '12–15', 'Cable'],
+            ['Tricep Pushdowns', 5, 3, '12–15', 'Cable']];
+        // keeps older entries linked to the new names, with English comments
+        const NAMES = { 'Leg press': 'Leg Press', 'Hip thrust': 'Hip Thrusts', 'Leg extension': 'Leg Extension', 'Hip abduction': 'Hip Abductor', 'Lat pulldown': 'Lat Pulldown', 'Seated cable row': 'Seated Cable Row', 'Biceps curl': 'Bicep Curls', 'Assisted pull up': 'Assisted Pull-Ups', 'Romanian deadlift': 'RDLs (Romanian Deadlifts)', 'Leg curl': 'Leg Curl', 'Glute kickback': 'Glute Kickbacks', 'Squat': 'Squats', 'Chest press': 'Chest Press', 'Shoulder press': 'Shoulder Press', 'Lateral raises': 'Lateral Raises', 'Cable face pull': 'Face Pulls', 'Triceps pushdown': 'Tricep Pushdowns' };
+        const NOTES = { '75+40 tutto ok': '75+40, all good', 'tutto ok': 'all good', 'peso ok': 'weight OK', 'peso giusto': 'right weight', 'ufff': 'phew', 'uff': 'phew', 'senza supporto': 'without support', 'per male ginocchio': 'because of knee pain', 'x male ginocchio': 'because of knee pain', ':( provato 4x e son morta': ':( tried 4x and was wiped out', 'macchina multi gancio lol, peso giusto': 'multi-attachment machine lol, right weight', 'forse posso aumentare': 'maybe I can increase', '23+2.5, peso giusto': '23+2.5, right weight', 'male male': 'went badly', 'peso giusto ma fatica': 'right weight but hard', 'morta, ultimo solo 11': 'exhausted, only 11 on the last set', 'con barra, peso giusto': 'with bar, right weight', 'peso giusto ma ahua': 'right weight but ouch', 'ahua': 'ouch', 'morta ma ok': 'exhausted but OK', '32+2.3, muoio': '32+2.3, dying', 'male mani': 'hands hurt', 'ok ma braccia deboli': 'OK but weak arms', 'stop per male al ginocchio': 'stopped because of knee pain', 'posso aumentare se ginocchio ok': 'can increase if knee is OK', 'posso aumentare': 'can increase', 'potrei aumentare ma volo via': 'could increase, but I would fly off', 'ancora 1 volta': 'one more time' };
+        const clean = x => ({ ...x, ex: NAMES[x.ex] || x.ex, note: NOTES[x.note] || x.note || '' });
+        const KEY = 'gymlog', $ = s => document.querySelector(s);
+        let data = []; try { data = JSON.parse(localStorage[KEY] || '[]').map(clean) } catch (e) { }
+        let day = DAYS[localStorage.gymday] ? localStorage.gymday : '1';
         const today = () => new Date().toLocaleDateString('sv');
         const store = () => { try { localStorage[KEY] = JSON.stringify(data) } catch (e) { alert('Could not save. Is storage full or private mode on?') } };
         const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e };
-        const fmt = (s, h) => s.map(x => h == 'secondi' ? `${x.n} × ${x.r} s` : `${x.n} × ${x.r} × ${x.w} kg`).join(' + ');
-        const line = (x, h) => `${x.date.slice(8)}.${x.date.slice(5, 7)}  ${fmt(x.sets, h)} ${x.face} ${x.note}`;
-        function card([name, , hint]) {
-            const past = data.filter(x => x.ex == name).sort((a, b) => b.date.localeCompare(a.date)), last = past[0], time = hint == 'secondi';
+        const date = x => `${x.date.slice(8)}.${x.date.slice(5, 7)}`;
+        function card([name, , target, reps, alt, timed]) {
+            const past = data.filter(x => x.ex == name).sort((a, b) => b.date.localeCompare(a.date)), last = past[0];
             const d = el('details', { className: last?.date == today() ? 'done' : '' });
-            d.append(el('summary', {}, el('b', { textContent: name }), el('small', { textContent: (last ? line(last, hint) : 'No entries yet') + (hint ? ` (${hint})` : '') })));
+            const lastText = last ? `Last ${date(last)}: ` + last.sets.map(s => timed ? `${s.n} × ${s.r} s` : `${s.n} × ${s.r} × ${s.w} kg`).join(' + ') : 'No entries yet';
+            const sum = el('summary', {}, el('b', { textContent: name }), ...(target ? [el('small', { textContent: `Target: ${target} × ${reps}` })] : []));
+            if (alt) sum.append(el('small', { textContent: 'Alternative / options: ' + alt }));
+            sum.append(el('small', { textContent: lastText }));
             const rows = el('div'); let face = '';
-            const add = (s = { n: 3, r: 12, w: 0 }) => {
+            const fields = [['n', 'Sets'], ['r', timed ? 'Seconds' : 'Reps'], ...(timed ? [] : [['w', 'kg']])];
+            const add = (s = { n: target || 1, r: parseInt(reps) || 60, w: 0 }) => {
                 const r = el('div', { className: 'row' });
-                for (const [k, l] of [['n', 'sets'], ['r', time ? 'seconds' : 'reps'], ['w', 'kg']])
-                    r.append(el('label', {}, el('small', { textContent: l }), el('input', { name: k, value: s[k], inputMode: 'decimal', onfocus: e => e.target.select() })));
+                for (const [k, l] of fields) r.append(el('label', {}, el('small', { textContent: l }), el('input', { name: k, value: s[k], inputMode: 'decimal', onfocus: e => e.target.select() })));
                 rows.append(r)
             };
-            (last?.sets || [time ? { n: 1, r: 60, w: 0 } : undefined]).forEach(add);
+            (last?.sets || [undefined]).forEach(s => add(s));
             const faces = el('div', { className: 'faces' });
             for (const f of ['🙂', '🫤', '🥵', '⚠️']) faces.append(el('button', { textContent: f, ariaPressed: false, onclick() { face = face == f ? '' : f;[...faces.children].forEach(b => b.ariaPressed = b.textContent == face) } }));
-            const note = el('input', { placeholder: 'Comment, e.g. peso giusto' });
+            const note = el('input', { placeholder: 'Comment, e.g. right weight' });
             const save = el('button', {
                 className: 'save', textContent: 'Save', onclick() {
-                    const sets = [...rows.children].map(r => Object.fromEntries([...r.querySelectorAll('input')].map(i => [i.name, Number(i.value.replace(',', '.'))])));
-                    if (sets.some(s => !(s.n > 0 && s.r > 0 && s.w >= 0))) return alert('Check the numbers: sets and reps must be above 0.');
+                    const sets = [...rows.children].map(r => ({ w: 0, ...Object.fromEntries([...r.querySelectorAll('input')].map(i => [i.name, Number(i.value.replace(',', '.'))])) }));
+                    if (sets.some(s => !(s.n > 0 && s.r > 0 && s.w >= 0))) return alert(`Check the numbers: sets and ${timed ? 'seconds' : 'reps'} must be above 0.`);
                     data.push({ id: name + '-' + Date.now(), ex: name, date: today(), sets, face, note: note.value.trim() }); store(); draw()
                 }
             });
-            d.append(rows, el('div', { className: 'act' }, el('button', { textContent: '+ different set', onclick: () => add() }), el('button', { textContent: '− set row', onclick: () => rows.children.length > 1 && rows.lastChild.remove() })), faces, note, el('div', { className: 'act' }, save));
+            d.append(sum, rows, el('div', { className: 'act' }, el('button', { textContent: '+ different set', onclick: () => add() }), el('button', { textContent: '− set row', onclick: () => rows.children.length > 1 && rows.lastChild.remove() })), faces, note, el('div', { className: 'act' }, save));
             if (past.length) {
-                const time2 = time, cell = (t, v) => el(t, {}, v), head = el('tr');
-                for (const h of ['Date', 'Sets × ' + (time2 ? 'seconds' : 'reps'), ...(time2 ? [] : ['kg']), 'Comment', '']) head.append(cell('th', h));
-                const body = el('tbody');
+                const head = el('tr'), body = el('tbody');
+                for (const h of ['Date', 'Sets × ' + (timed ? 'seconds' : 'reps'), ...(timed ? [] : ['kg']), 'Comment', '']) head.append(el('th', {}, h));
                 past.forEach(x => {
-                    const tr = el('tr');
-                    tr.append(cell('td', `${x.date.slice(8)}.${x.date.slice(5, 7)}`), cell('td', x.sets.map(s => `${s.n} × ${s.r}`).join('\n')));
-                    if (!time2) tr.append(cell('td', x.sets.map(s => s.w).join('\n')));
-                    tr.append(cell('td', `${x.face} ${x.note}`.trim()), cell('td', el('button', { textContent: '✕', ariaLabel: 'Delete entry', onclick() { if (confirm('Delete this entry?')) { data = data.filter(y => y != x); store(); draw() } } })));
+                    const tr = el('tr', {}, el('td', {}, date(x)), el('td', {}, x.sets.map(s => `${s.n} × ${s.r}`).join('\n')));
+                    if (!timed) tr.append(el('td', {}, x.sets.map(s => s.w).join('\n')));
+                    tr.append(el('td', {}, `${x.face} ${x.note}`.trim()), el('td', {}, el('button', { textContent: '✕', ariaLabel: 'Delete entry', onclick() { if (confirm('Delete this entry?')) { data = data.filter(y => y != x); store(); draw() } } })));
                     body.append(tr)
                 });
                 d.append(el('table', {}, el('thead', {}, head), body))
@@ -237,7 +270,8 @@
             return d
         }
         function draw() {
-            $('nav').replaceChildren(...[...new Set(EX.map(e => e[1]))].map(k => el('button', { textContent: k > 0 ? 'Day ' + k : k, ariaPressed: k == day, onclick() { day = localStorage.gymday = k; draw() } })));
+            $('nav').replaceChildren(...Object.keys(DAYS).map(k => el('button', { textContent: 'Day ' + k, ariaPressed: k == day, onclick() { day = localStorage.gymday = k; draw() } })));
+            $('h2').textContent = DAYS[day];
             $('main').replaceChildren(...EX.filter(e => e[1] == day).map(card))
         }
         $('#exp').onclick = async () => {
@@ -247,7 +281,7 @@
         };
         $('#imp').onchange = async e => {
             try {
-                const n = JSON.parse(await e.target.files[0].text()).entries, ids = new Set(data.map(x => x.id)), add = n.filter(x => !ids.has(x.id));
+                const n = JSON.parse(await e.target.files[0].text()).entries, ids = new Set(data.map(x => x.id)), add = n.filter(x => !ids.has(x.id)).map(clean);
                 data.push(...add); store(); draw(); alert(add.length + ' entries imported.')
             } catch (_) { alert('That file is not a gym log backup.') } e.target.value = ''
         };
