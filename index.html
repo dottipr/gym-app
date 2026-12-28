@@ -274,7 +274,7 @@
             };
             (last?.sets || [undefined]).forEach(s => add(s));
             const faces = el('div', { className: 'faces' });
-            for (const f of ['🙂', '🫤', '🥵', '⚠️']) faces.append(el('button', { textContent: f, ariaPressed: false, onclick() { face = face == f ? '' : f;[...faces.children].forEach(b => b.ariaPressed = b.textContent == face) } }));
+            for (const f of ['💅', '🫤', '🪦', '⚠️']) faces.append(el('button', { textContent: f, ariaPressed: false, onclick() { face = face == f ? '' : f;[...faces.children].forEach(b => b.ariaPressed = b.textContent == face) } }));
             const note = el('input', { placeholder: 'Comment, e.g. right weight' });
             const save = el('button', {
                 className: 'save', textContent: 'Save', onclick() {
